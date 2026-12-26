@@ -156,13 +156,13 @@
     <div class="grid g2">
       <div class="track"><h3 data-zh="按周">Weekly</h3><ul>
         <li data-zh="261 周，2020 年 1 月至 2025 年 1 月">261 weeks, January 2020 to January 2025</li>
-        <li data-zh="在 1980–2019 年的文本上预训练">Pretrain on 1980–2019</li>
+        <li data-zh="在 1980–2019 年的文本上预训练，最后一年是六个来源的 warm-up">Pretrain on 1980–2019, ending with a warm-up year of the six sources</li>
         <li data-zh="每个来源每周：32,768 个训练 token，8,192 个 eval token">Per source and week: 32,768 training tokens, 8,192 eval tokens</li>
         <li data-zh="130 周调参，131 周测试">Tune on 130 weeks, test on 131</li>
       </ul></div>
       <div class="track"><h3 data-zh="按天">Daily</h3><ul>
         <li data-zh="731 天，2024 年至 2025 年">731 days, 2024 to 2025</li>
-        <li data-zh="在 1980–2023 年的文本上预训练">Pretrain on 1980–2023</li>
+        <li data-zh="在 1980–2023 年的文本上预训练，最后一年是六个来源的 warm-up">Pretrain on 1980–2023, ending with a warm-up year of the six sources</li>
         <li data-zh="每个来源每天：6,144 个训练 token，4,096 个 eval token">Per source and day: 6,144 training tokens, 4,096 eval tokens</li>
         <li data-zh="365 天调参，366 天测试">Tune on 365 days, test on 366</li>
       </ul></div>
@@ -186,12 +186,11 @@
 
 <section class="s" id="results">
   <div class="wrap"><div class="body">
-    <h2 data-zh="目前的结果。">Results so far.</h2>
-    <p data-zh="这些是在 pre-release 数据上跑出的早期结果（8×H100，分数为所有期的平均）。在发布数据上的 baseline 正在重跑。">Early results from runs on pre-release data, on 8×H100, averaged over all periods. Baselines on the release data are running now.</p>
+    <h2 data-zh="三个参考 baseline。">Three reference baselines.</h2>
+    <p data-zh="v1 发布数据上的结果。所有方法都从同一个 12.2M 参数的 Nano parent 出发，在 dev 上选定设置、冻结之后才第一次跑 test。分数是 test 半段的平均 bits per byte，两个 seed 取平均。两个 seed 上，replay 都以超过 0.003 的优势赢过 naive（weekly −0.020，daily −0.010）。">Results on the v1 release data. Every method starts from the same 12.2M-parameter Nano parent; recipes were chosen on dev and frozen before test was first scored. Scores are mean bits per byte over the test half, averaged over two seeds. On both seeds, replay beats naive by more than the 0.003 bar (−0.020 weekly, −0.010 daily).</p>
     <div class="tabs" id="tabs">
       <button data-t="weekly" class="on" data-zh="按周">Weekly</button>
       <button data-t="daily" data-zh="按天">Daily</button>
-      <button data-t="annual" data-zh="按年（早期）">Annual (early)</button>
     </div>
     <div class="chart" id="chart">
       <div class="title" id="c-title"></div>
@@ -199,10 +198,9 @@
       <div class="tip" id="tip"></div>
     </div>
     <table id="rec">
-      <thead><tr><th data-zh="排名">Rank</th><th class="num">BPB</th><th data-zh="方法">Method</th><th data-zh="模型">Model</th><th class="num" data-zh="时间">Time</th></tr></thead>
+      <thead><tr><th data-zh="排名">Rank</th><th class="num" data-zh="Test BPB">Test BPB</th><th data-zh="方法">Method</th><th data-zh="设置">Recipe</th><th class="num" data-zh="时间">Time</th></tr></thead>
       <tbody></tbody>
     </table>
-    <button class="more" id="more" type="button"></button>
   </div></div>
 </section>
 
@@ -225,7 +223,7 @@
     <pre><span class="c"># every period: score first, then train</span>
 import chronicle, marathon
 
-track = chronicle.open("chronicle-v1/weekly")
+track = chronicle.open("chronicle-v4/weekly")
 for period in track.periods():
     result = marathon.score_split(model.logits, period.eval, track.token_bytes)
     for x, y in period.train.batches(batch=32, seq=1024, seed=0):
@@ -238,9 +236,9 @@ for period in track.periods():
     <h2 data-zh="规则不多，但没有例外。">Few rules, no exceptions.</h2>
     <ol class="rules">
       <li data-zh="<b>不能用 eval 文本训练，</b>也不能在打分之前偷看后面任何一期。"><b>Never train on eval text,</b> and never look at a later period before scoring it.</li>
-      <li data-zh="<b>只用 Chronicle 的数据。</b>不用预训练权重，也不换 tokenizer（只在 base era 上拟合的 4,096 词表）。"><b>Use only Chronicle.</b> No pretrained weights, and no other tokenizer than the 4,096-token vocabulary fit on the base era.</li>
+      <li data-zh="<b>只用 Chronicle 的数据。</b>除了所在预算级别的官方 parent，不用其他预训练权重；tokenizer 只用在 base era 上拟合的 4,096 词表。"><b>Use only Chronicle.</b> No pretrained weights other than your class's official parent, and no tokenizer other than the 4,096-token vocabulary fit on the base era.</li>
       <li data-zh="<b>其他都可以：</b>任何架构、优化器、学习率 schedule、回放、ensemble、权重平均，或在更早的训练数据里检索。在一期的 eval 文本上做 test-time training 也可以，前提是每个窗口都先打分再学，用完后把模型恢复原样。"><b>Everything else is allowed:</b> any architecture, optimizer, schedule, replay, ensemble, weight averaging, or retrieval over earlier training data. Test-time training on a period's eval text is fine if each window is scored before the model learns from it and the model is reset afterwards.</li>
-      <li data-zh="<b>在同一预算级别内比较。</b>S 级：最多 125M 参数，固定的 base era 训练量，每期最多训练该期数据量的 4 倍（数字暂定）。用时更短者胜出平局。"><b>Compare within a budget class.</b> Class S: up to 125M parameters, a fixed base-era budget, and at most 4× each period's training tokens per period (numbers provisional). Shorter wall-clock time breaks ties.</li>
+      <li data-zh="<b>在同一预算级别内比较。</b>Nano 级（v1 排行榜）：从官方 12.2M parent 出发，每期最多训练该期数据量的 4 倍，回放也算在内，没用完的不能留到以后。自己预训练的 S 级（最多 125M 参数）单独排名。用时更短者胜出平局。"><b>Compare within a budget class.</b> Nano (the v1 leaderboard): start from the official 12.2M parent and train on at most 4× each period's tokens, replay included, with nothing carried over. Class S, with your own base model of up to 125M parameters, is ranked separately. Shorter wall-clock time breaks ties.</li>
       <li data-zh="<b>全部公开：</b>两半的每一期分数、预算级别、每期计算量、用时、硬件、最多两个 seed，以及代码版本。"><b>Report everything:</b> every period's score on both halves, the budget class, compute per period, wall-clock time, hardware, at most two seeds, and the code revision.</li>
     </ol>
     <pre>@misc{marathon2026,
@@ -277,82 +275,72 @@ for period in track.periods():
   }
   langBtn.onclick = () => setLang(!zh);
 
-  let D = null, track = 'weekly', showAll = false;
-  const SMOOTH = { weekly: 8, daily: 28, annual: 1 };
-  const UNIT = { weekly: ['week', '周'], daily: ['day', '天'], annual: ['year', '年'] };
-  const NAME_ZH = { 'Naive online': '直接在线训练', 'Recency replay': '近期回放', 'Uniform replay': '均匀回放', 'EWC': 'EWC',
-    'EMA + replay': 'EMA + 回放', 'EMA + recency replay': 'EMA + 近期回放', 'Volume + recency replay + EMA': '按量与近期回放 + EMA', 'Adaptive replay + EMA': '自适应回放 + EMA' };
-  const nm = s => zh ? (NAME_ZH[s] || s) : s;
+  let D = null, track = 'weekly';
+  const SMOOTH = { weekly: 8, daily: 28 };
+  const UNIT = { weekly: ['week', '周'], daily: ['day', '天'] };
+  const SER = [ { k: 'frozen', c: '#989b9f', en: 'Frozen', zh: 'Frozen' }, { k: 'naive', c: '#111111', en: 'Naive', zh: 'Naive' }, { k: 'replay', c: '#2563eb', en: 'Replay', zh: 'Replay' } ];
+  const RECIPE_ZH = { 'parent, no stream training': 'parent，不做 stream 训练', 'Muon, lr 3e-4, 2 passes of each week': 'Muon，lr 3e-4，每周训练 2 遍',
+    'Muon, lr 2e-4, 4 passes, half of each batch from earlier weeks': 'Muon，lr 2e-4，训练 4 遍，每个 batch 一半来自更早的周',
+    'Muon, lr 2e-4, 4 passes of each day': 'Muon，lr 2e-4，每天训练 4 遍', 'Muon, lr 2e-4, 4 passes, half of each batch from earlier days': 'Muon，lr 2e-4，训练 4 遍，每个 batch 一半来自更早的天' };
   const fmt = v => v.toFixed(4);
-  const bestPerMethod = rows => { const seen = new Set(); return rows.filter(r => !seen.has(r.strategy) && seen.add(r.strategy)); };
   const roll = (a, w) => w <= 1 ? a.slice() : a.map((_, i) => { const s = a.slice(Math.max(0, i - w + 1), i + 1); return s.reduce((x, y) => x + y, 0) / s.length; });
 
   function render() {
     if (!D) return;
     const T = D.tracks[track];
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === track));
-    const w = SMOOTH[track], b = roll(T.best.f, w), nv = roll(T.naive.f, w), L = T.labels, n = b.length;
+    const w = SMOOTH[track], L = T.labels, n = L.length, ft = T.first_test;
+    const S = SER.map(s => ({ ...s, v: roll(T.series[s.k], w) }));
     document.getElementById('c-title').textContent = zh
-      ? `${T.best.size} 模型每${UNIT[track][1]}的 bits per byte${w > 1 ? `（${w} ${UNIT[track][1]}平均）` : ''}，越低越好`
-      : `Bits per byte each ${UNIT[track][0]}, ${T.best.size} model${w > 1 ? ` (${w}-${UNIT[track][0]} average)` : ''}. Lower is better.`;
+      ? `每${UNIT[track][1]}的 bits per byte（${w} ${UNIT[track][1]}平均，两个 seed 平均），越低越好`
+      : `Bits per byte each ${UNIT[track][0]} (${w}-${UNIT[track][0]} average, mean of two seeds). Lower is better.`;
     const svg = document.getElementById('c-svg'); svg.innerHTML = '';
-    const W = 900, H = 320, m = { l: 52, r: 170, t: 14, b: 30 };
-    const all = b.concat(nv), lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * 0.08, y0 = lo - pad, y1 = hi + pad;
-    const X = i => m.l + (W - m.l - m.r) * (n === 1 ? 0 : i / (n - 1));
+    const W = 900, H = 320, m = { l: 52, r: 110, t: 22, b: 30 };
+    const s0 = w - 1, all = S.flatMap(s => s.v.slice(s0)), lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * 0.08, y0 = lo - pad, y1 = hi + pad;
+    const X = i => m.l + (W - m.l - m.r) * (i / (n - 1));
     const Y = v => m.t + (H - m.t - m.b) * (1 - (v - y0) / (y1 - y0));
     const el = (tag, at, txt) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (txt != null) e.textContent = txt; svg.appendChild(e); return e; };
+    el('rect', { x: X(ft), y: m.t, width: X(n - 1) - X(ft), height: H - m.t - m.b, fill: '#f4f4f5' });
+    el('text', { x: X(ft) + 8, y: m.t - 8, class: 'ax' }, zh ? 'test 半段' : 'test half');
+    el('text', { x: m.l, y: m.t - 8, class: 'ax' }, zh ? 'dev 半段' : 'dev half');
     for (let k = 0; k <= 4; k++) {
       const v = y0 + (y1 - y0) * k / 4;
       el('line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: '#e5e5e6', 'stroke-width': 1 });
       el('text', { x: m.l - 8, y: Y(v) + 4, 'text-anchor': 'end', class: 'ax' }, v.toFixed(2));
     }
     let lastYear = null;
-    L.forEach((s, i) => {
-      const yr = s.slice(0, 4);
-      if (yr !== lastYear && (track !== 'annual' || i % 5 === 0 || i === n - 1)) {
-        el('text', { x: X(i), y: H - 8, 'text-anchor': i === 0 ? 'start' : 'middle', class: 'ax' }, yr); lastYear = yr;
-      }
-    });
-    const path = a => a.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('');
-    el('path', { d: path(nv), fill: 'none', stroke: '#989b9f', 'stroke-width': 2, 'stroke-linejoin': 'round' });
-    el('path', { d: path(b), fill: 'none', stroke: '#2563eb', 'stroke-width': 2, 'stroke-linejoin': 'round' });
-    let yb = Y(b[n - 1]), yn = Y(nv[n - 1]);
-    if (Math.abs(yb - yn) < 18) { const c = (yb + yn) / 2; [yb, yn] = yb < yn ? [c - 9, c + 9] : [c + 9, c - 9]; }
-    el('text', { x: W - m.r + 10, y: yb + 4, class: 'lab', fill: '#2563eb' }, nm(T.best.label));
-    el('text', { x: W - m.r + 10, y: yn + 4, class: 'lab', fill: '#6a6c72' }, nm('Naive online'));
+    L.forEach((s, i) => { const yr = s.slice(0, 4); if (yr !== lastYear) { el('text', { x: X(i), y: H - 8, 'text-anchor': i === 0 ? 'start' : 'middle', class: 'ax' }, yr); lastYear = yr; } });
+    const path = a => a.map((v, i) => i < s0 ? '' : `${i > s0 ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('');
+    S.forEach(s => el('path', { d: path(s.v), fill: 'none', stroke: s.c, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    const ends = S.map(s => ({ s, y: Y(s.v[n - 1]) })).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 18) ends[i].y = ends[i - 1].y + 18;
+    ends.forEach(e => el('text', { x: W - m.r + 10, y: e.y + 4, class: 'lab', fill: e.s.c === '#989b9f' ? '#6a6c72' : e.s.c }, zh ? e.s.zh : e.s.en));
     const cross = el('line', { y1: m.t, y2: H - m.b, stroke: '#111', 'stroke-width': 1, opacity: 0 });
-    const d1 = el('circle', { r: 4, fill: '#2563eb', stroke: '#fff', 'stroke-width': 2, opacity: 0 });
-    const d2 = el('circle', { r: 4, fill: '#989b9f', stroke: '#fff', 'stroke-width': 2, opacity: 0 });
+    const dots = S.map(s => el('circle', { r: 4, fill: s.c, stroke: '#fff', 'stroke-width': 2, opacity: 0 }));
     const hit = el('rect', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent' });
     const tip = document.getElementById('tip'), box = document.getElementById('chart');
     hit.addEventListener('mousemove', e => {
       const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
       const q = p.matrixTransform(svg.getScreenCTM().inverse());
-      const i = Math.max(0, Math.min(n - 1, Math.round((q.x - m.l) / (W - m.l - m.r) * (n - 1))));
-      [cross, d1, d2].forEach(o => o.setAttribute('opacity', 1));
-      cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i));
-      d1.setAttribute('cx', X(i)); d1.setAttribute('cy', Y(b[i])); d2.setAttribute('cx', X(i)); d2.setAttribute('cy', Y(nv[i]));
-      tip.innerHTML = `${L[i]}<br>${nm(T.best.label)}: ${fmt(b[i])}<br>${nm('Naive online')}: ${fmt(nv[i])}`;
+      const i = Math.max(s0, Math.min(n - 1, Math.round((q.x - m.l) / (W - m.l - m.r) * (n - 1))));
+      cross.setAttribute('opacity', 1); cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i));
+      dots.forEach((d, j) => { d.setAttribute('opacity', 1); d.setAttribute('cx', X(i)); d.setAttribute('cy', Y(S[j].v[i])); });
+      tip.innerHTML = `${L[i]} · ${i >= ft ? 'test' : 'dev'}<br>` + S.slice().reverse().map(s => `${zh ? s.zh : s.en}: ${fmt(s.v[i])}`).join('<br>');
       tip.style.display = 'block';
       const r = box.getBoundingClientRect();
       let left = e.clientX - r.left + 14; if (left > r.width - 280) left = e.clientX - r.left - 290;
       tip.style.left = left + 'px'; tip.style.top = (e.clientY - r.top - 20) + 'px';
     });
-    hit.addEventListener('mouseleave', () => { [cross, d1, d2].forEach(o => o.setAttribute('opacity', 0)); tip.style.display = 'none'; });
-    const naiveRow = T.rows.find(r => r.strategy === 'naive' && r.size === T.best.size);
-    const rows = showAll ? T.rows : bestPerMethod(T.rows);
-    const show = rows.includes(naiveRow) ? rows : rows.concat([naiveRow]);
-    document.querySelector('#rec tbody').innerHTML = show.map(r => `
-      <tr class="${r === naiveRow ? 'base' : ''}" title="${r.detail}">
-        <td class="rank">${r.rank}</td><td class="num">${fmt(r.bpb)}</td>
-        <td>${nm(r.method)}${r === naiveRow ? (zh ? '（baseline）' : ' (baseline)') : ''}</td>
-        <td>${r.size}</td><td class="num">${r.minutes} min</td>
+    hit.addEventListener('mouseleave', () => { cross.setAttribute('opacity', 0); dots.forEach(d => d.setAttribute('opacity', 0)); tip.style.display = 'none'; });
+    document.querySelector('#rec tbody').innerHTML = T.rows.map(r => `
+      <tr class="${r.key === 'naive' ? 'base' : ''}" title="seed 42 ${fmt(r.seeds[0])} · seed 2026 ${fmt(r.seeds[1])}">
+        <td class="rank">${r.rank}</td><td class="num">${fmt(r.test)}</td>
+        <td>${r.method}${r.key === 'naive' ? (zh ? '（门槛）' : ' (the hurdle)') : ''}</td>
+        <td>${zh ? (RECIPE_ZH[r.recipe] || r.recipe) : r.recipe}</td><td class="num">${r.minutes} min</td>
       </tr>`).join('');
-    document.getElementById('more').textContent = showAll ? (zh ? '每种方法只看最好的一次' : 'Best run of each method') : (zh ? `显示全部 ${T.rows.length} 次运行` : `Show all ${T.rows.length} runs`);
   }
-  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { track = b.dataset.t; showAll = false; render(); });
-  document.getElementById('more').onclick = () => { showAll = !showAll; render(); };
-  fetch('site-data.json').then(r => r.json()).then(d => { D = d; render(); });
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { track = b.dataset.t; render(); });
+  fetch('v1-results.json').then(r => r.json()).then(d => { D = d; render(); });
 })();
 </script>
 
